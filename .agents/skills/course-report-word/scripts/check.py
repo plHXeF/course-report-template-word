@@ -128,6 +128,7 @@ def audit(package, profile, source=None):
                     issue("DOC_STYLE", f"styles.xml/{identifier}/{key}", "样式属性偏离课程配置，请检查参考样式或重新构建")
 
     headings = []
+    numbers = {"Equation": [], "Figure": [], "Table": []}
     style_counts = Counter()
     drawing_count = math_count = 0
     for index, par in enumerate(paragraphs, 1):
@@ -142,12 +143,18 @@ def audit(package, profile, source=None):
         math = items(par, ".//m:oMath")
         math_count += len(math)
         if identifier == "ReportEquation":
-            if len(math) != 1 or len(items(par, "w:r/w:tab")) != 2 or not re.fullmatch(r"\(\d+(?:-\d+)?\)", text(par)):
+            number = re.fullmatch(r"\((\d+(?:-\d+)?)\)", text(par))
+            if len(math) != 1 or len(items(par, "w:r/w:tab")) != 2 or number is None:
                 issue("DOC_EQUATION", location, "编号公式须包含一个 Word 原生公式及右侧编号")
+            else:
+                numbers["Equation"].append(number[1])
         if identifier in CAPTION_STYLES:
             kind = "表" if identifier == "TableCaption" else "图"
-            if not re.match(rf"{kind}\d+(?:-\d+)?\s+\S", text(par)):
+            number = re.match(rf"{kind}(\d+(?:-\d+)?)\s+\S", text(par))
+            if number is None:
                 issue("DOC_CAPTION", location, "题注须含正确的类型、序号和标题")
+            else:
+                numbers["Table" if kind == "表" else "Figure"].append(number[1])
         if re.fullmatch(r"Heading[1-4]", identifier):
             title = "".join(part.text or "" for part in par.iter(q("t"))
                             if value(find(part.getparent(), "w:rPr/w:rStyle")) != "SectionNumber").strip()
@@ -301,6 +308,9 @@ def audit(package, profile, source=None):
                              ("Image", drawing_count), ("Math", math_count)):
             if actual != source.counts[name]:
                 issue("DOC_CONTENT_COUNT", name, f"源稿含 {source.counts[name]} 项，Word 含 {actual} 项")
+        for kind, expected in source.numbers.items():
+            if numbers[kind] != expected:
+                issue("DOC_OBJECT_NUMBER", kind, f"编号应为 {', '.join(expected)}，实际 {', '.join(numbers[kind])}")
         normalize = lambda string: " ".join(string.split())
         for index, (level, title, numbered) in enumerate(source.headings):
             if index >= len(headings) or (level, normalize(title), numbered) != (headings[index][0], normalize(headings[index][1]), headings[index][2]):

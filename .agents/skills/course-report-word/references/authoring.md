@@ -2,7 +2,7 @@
 
 ## 文件和元数据
 
-在 UTF-8 Markdown 文件开头填写 `title`，可填写 `subtitle`、`course`、`author`、`student-id`、`department`、`major`、`instructor`、`date` 和用于封面的 `report-type`。`cover` 和 `toc` 接受 YAML 布尔值，覆盖报告配置中的默认值。`running-header` 有值时生成正文通用页眉。`toc-title` 可改目录标题。`bibliography` 接受一个本地 `.bib` 文件或一组本地文件，`csl` 可指定课程要求的本地样式。相对路径基于 Markdown 所在目录。交付前将起稿文件里的占位内容替换为报告要用的信息。
+在 UTF-8 Markdown 文件开头填写 `title`，可填写 `subtitle`、`course`、`author`、`date`。独立封面还可显示 `report-type`、`student-id`、`department`、`major` 和 `instructor`。`cover` 和 `toc` 接受 YAML 布尔值，覆盖报告配置中的默认值。`running-header` 有值时生成正文通用页眉。`toc-title` 可改目录标题。`bibliography` 接受一个本地 `.bib` 文件或一组本地文件，`csl` 可指定课程要求的本地样式。相对路径基于 Markdown 所在目录。交付前将起稿文件里的占位内容替换为报告要用的信息。
 
 标题使用 `#` 至 `####`，由生成器编号。`.unnumbered` 可供参考文献和附录等标题使用。可读的显式 ID 支持跨章节链接，如 `# 实验方法 {#methods}` 和 `[实验方法](#methods)`。
 

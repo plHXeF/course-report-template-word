@@ -34,22 +34,26 @@ def inlines(value):
     return words
 
 
-def plain(value):
+def plain(value, *, include_math=True):
     if isinstance(value, dict):
         tag, content = value.get("t"), value.get("c")
         if tag in {"Str", "MetaString"}:
             return content
         if tag in {"Space", "SoftBreak", "LineBreak"}:
             return " "
+        if tag == "Math" and not include_math:
+            return ""
         if tag in {"Code", "Math"}:
             return content[1]
-        if tag in {"Link", "Image", "Span", "Quoted"}:
-            return plain(content[1])
-        if tag == "Cite":
-            return plain(content[1])
-        return plain(content)
+        if tag == "Quoted":
+            left, right = ("‘", "’") if content[0]["t"] == "SingleQuote" else ("“", "”")
+            return left + plain(content[1], include_math=include_math) + right
+        if tag in {"Link", "Image", "Span", "Cite"}:
+            return plain(content[1], include_math=include_math)
+        return plain(content, include_math=include_math)
     if isinstance(value, list):
-        return ", ".join(plain(part) for part in value) if all(isinstance(part, dict) and part.get("t", "").startswith("Meta") for part in value) else "".join(plain(part) for part in value)
+        separator = ", " if all(isinstance(part, dict) and part.get("t", "").startswith("Meta") for part in value) else ""
+        return separator.join(plain(part, include_math=include_math) for part in value)
     return ""
 
 
@@ -70,6 +74,7 @@ class Source:
     path: Path
     abstracts: int = 0
     counts: Counter = field(default_factory=Counter)
+    numbers: dict = field(default_factory=lambda: {kind: [] for kind in LABELS})
     headings: list = field(default_factory=list)
     problems: list = field(default_factory=list)
 
@@ -126,6 +131,7 @@ def prepare(ast, path, profile):
         sequence[tag] += 1
         prefix = f"{chapter}-" if chapter and options["object_numbering"] == "chapter" else ""
         index = f"{prefix}{sequence[tag]}"
+        report.numbers[tag].append(index)
         refs[identifier] = f"{LABELS[tag]}{index}"
         return index
 
@@ -144,7 +150,7 @@ def prepare(ast, path, profile):
                 report.issue("SRC_HEADING", location, "标题须从一级开始，逐级使用，最多四级")
             previous_level = level
             numbered = "unnumbered" not in attrs[1]
-            report.headings.append((level, plain(heading), numbered and options["number_headings"]))
+            report.headings.append((level, plain(heading, include_math=False), numbered and options["number_headings"]))
             if level == 1 and numbered:
                 chapter += 1
                 if options["object_numbering"] == "chapter":
@@ -223,6 +229,7 @@ def prepare(ast, path, profile):
         identifier = unquote(link[2][0][1:])
         if identifier not in used_ids and not (identifier == "refs" and bibliography):
             report.issue("SRC_REFERENCE", location, f"找不到文档内目标 #{identifier}")
+        link[2][0] = f"#{identifier}"
         if not link[1]:
             link[1] = inlines(refs.get(identifier, identifier))
     if not body_blocks:

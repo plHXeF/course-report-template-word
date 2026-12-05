@@ -132,6 +132,8 @@ def style_specs(profile):
         "ReportDisplayMath": ("Report Display Math", {"align": "center", "before": 240, "after": 240, "together": True, "line": 1.0}),
         "Bibliography": ("Bibliography", {"size": t["bibliography_pt"], "align": "left"}),
         "BlockText": ("Block Text", {"align": "both"}),
+        "DefinitionTerm": ("Definition Term", {"keep": True, "bold": True}),
+        "Definition": ("Definition", {"align": "both", "indent": t["first_line_chars"]}),
         "FootnoteText": ("Footnote Text", {"size": t["caption_pt"], "line": 1.0}),
         "FootnoteBlockText": ("Footnote Block Text", {"size": t["caption_pt"], "line": 1.0}),
         "SourceCode": ("Source Code", {"size": t["code_pt"], "mono": True, "before": 120, "after": 120, "line": 1.0}),
