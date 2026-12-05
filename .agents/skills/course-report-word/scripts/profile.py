@@ -113,10 +113,12 @@ def style_specs(profile):
         "Author": ("Author", {"align": "center", "keep": True}),
         "Date": ("Date", {"align": "center", "after": 320}),
         "TOCHeading": ("TOC Heading", {**common_heading, "size": t["heading_sizes_pt"][0], "align": "center", "after": 360, "outline": 9}),
-        "ReportFrontTitle": ("Report Front Title", {**common_heading, "size": t["heading_sizes_pt"][0], "align": "center", "after": 360, "outline": 9}),
-        "ReportCoverLabel": ("Report Cover Label", {**common_heading, "size": 26, "align": "center", "before": 1500, "after": 580}),
-        "ReportCoverTitle": ("Report Cover Title", {**common_heading, "size": 22, "align": "center", "after": 640}),
-        "ReportCoverItem": ("Report Cover Item", {"size": 14, "align": "center", "after": 140, "keep": True}),
+        "ReportFrontTitle": ("Report Front Title", {**common_heading, "size": t["heading_sizes_pt"][0], "align": "center", "after": 360, "outline": 0}),
+        "ReportCoverLabel": ("Report Cover Label", {**common_heading, "size": 31, "align": "center", "before": 1700, "after": 540}),
+        "ReportCoverTitle": ("Report Cover Title", {**common_heading, "size": 22, "align": "center", "after": 900}),
+        "ReportCoverItem": ("Report Cover Item", {"size": 14, "after": 180, "keep": True}),
+        "ReportCoverDate": ("Report Cover Date", {"size": 13, "align": "center", "before": 430}),
+        "ReportKeywords": ("Report Keywords", {"size": t["size_pt"], "before": 180}),
         "ReportHeader": ("Report Header", {"size": t["caption_pt"], "align": "center", "line": 1.0}),
         "ReportFooter": ("Report Footer", {"size": t["caption_pt"], "align": "center", "line": 1.0}),
         "Caption": ("Caption", {"size": t["caption_pt"], "align": "center", "together": True}),
@@ -153,8 +155,32 @@ def table_rules(profile):
             else {"val": "nil"} for side in ("top", "left", "bottom", "right", "insideH", "insideV")}
 
 
+def style_format(profile, identifier, spec):
+    ppr, rpr = paragraph_format(profile, **spec)
+    spacing = ppr.find(q("spacing"))
+    indentation = ppr.find(q("ind"))
+    position = text_width(profile)
+    is_toc = identifier.startswith("TOC") and identifier[-1].isdigit()
+    if identifier == "ReportEquation" or is_toc:
+        tabs = element("tabs")
+        if identifier == "ReportEquation":
+            child(tabs, "tab", {"val": "center", "pos": position // 2})
+        child(tabs, "tab", {"val": "right", "pos": position, **({"leader": "dot"} if is_toc else {})})
+        ppr.insert(ppr.index(spacing), tabs)
+    if is_toc:
+        set_attrs(indentation, {"left": (int(identifier[-1]) - 1) * 300})
+    if identifier == "ReportHeader":
+        border = element("pBdr")
+        child(border, "bottom", {"val": "single", "sz": 4, "space": 3, "color": "000000"})
+        ppr.insert(ppr.index(spacing), border)
+    return ppr, rpr
+
+
 def apply_styles(styles, profile):
     index = {value(style, "styleId"): style for style in items(styles, "w:style")}
+    if "ReportCoverDetails" not in index:
+        cover_table = child(styles, "style", {"type": "table", "styleId": "ReportCoverDetails"})
+        child(cover_table, "name", {"val": "Report Cover Details"})
     for identifier, (name, spec) in style_specs(profile).items():
         style = index.get(identifier)
         if style is None:
@@ -165,15 +191,7 @@ def apply_styles(styles, profile):
             old = style.find(q(tag))
             if old is not None:
                 style.remove(old)
-        ppr, rpr = paragraph_format(profile, **spec)
-        if identifier == "ReportEquation" or identifier.startswith("TOC") and identifier[-1].isdigit():
-            tabs = element("tabs")
-            if identifier == "ReportEquation":
-                child(tabs, "tab", {"val": "center", "pos": text_width(profile) // 2})
-            child(tabs, "tab", {"val": "right", "pos": text_width(profile), **({"leader": "dot"} if identifier.startswith("TOC") else {})})
-            ppr.insert(ppr.index(ppr.find(q("spacing"))), tabs)
-            if identifier.startswith("TOC"):
-                set_attrs(ppr.find(q("ind")), {"left": (int(identifier[-1]) - 1) * 300})
+        ppr, rpr = style_format(profile, identifier, spec)
         style.extend((ppr, rpr))
     defaults = find(styles, "w:docDefaults/w:rPrDefault/w:rPr")
     if defaults is not None:

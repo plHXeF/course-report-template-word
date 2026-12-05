@@ -11,6 +11,7 @@ STYLES = "word/styles.xml"
 SETTINGS = "word/settings.xml"
 RELATIONSHIPS = "word/_rels/document.xml.rels"
 CONTENT_TYPES = "[Content_Types].xml"
+COVER_TABLE_STYLE = "ReportCoverDetails"
 
 
 def field(par, instruction, result):
@@ -119,18 +120,51 @@ def apply_table(table, profile):
     for par in items(table, "w:tr/w:tc/w:p"):
         if style_id(par) in {"Normal", "BodyText", "FirstParagraph", "Compact"}:
             set_style(par, "ReportTableText")
+    if len(rows) <= 6:
+        for row in rows[:-1]:
+            for par in items(row, "w:tc/w:p"):
+                props = ensure(par, "pPr", first=True)
+                keep = element("keepNext")
+                props.insert(1 if find(props, "w:pStyle") is not None else 0, keep)
 
 
-def cover(report):
+def cover_details(fields, profile):
+    table = element("tbl")
+    props = child(table, "tblPr")
+    child(props, "tblStyle", {"val": COVER_TABLE_STYLE})
+    width = round(text_width(profile) * 0.64)
+    child(props, "tblW", {"type": "dxa", "w": width})
+    child(props, "jc", {"val": "center"})
+    borders = child(props, "tblBorders")
+    for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        child(borders, side, {"val": "nil"})
+    child(props, "tblLayout", {"type": "fixed"})
+    cols = (round(width * 0.4), width - round(width * 0.4))
+    grid = child(table, "tblGrid")
+    for col in cols:
+        child(grid, "gridCol", {"w": col})
+    for label, detail in fields:
+        row = child(table, "tr")
+        for column, content in zip(cols, (label, detail)):
+            cell = child(row, "tc")
+            child(child(cell, "tcPr"), "tcW", {"type": "dxa", "w": column})
+            cell.append(paragraph("ReportCoverItem", content))
+    return table
+
+
+def cover(report, profile):
     pars = [paragraph("ReportCoverLabel", report.meta.get("report-type") or "课程报告"),
             paragraph("ReportCoverTitle", report.meta["title"])]
     if report.meta.get("subtitle"):
-        pars.append(paragraph("ReportCoverItem", report.meta["subtitle"]))
-    for key, label in COVER_FIELDS:
-        if report.meta.get(key):
-            pars.append(paragraph("ReportCoverItem", f"{label}　{report.meta[key]}"))
-    # The last cover line must not keep with the following section break.
-    child(ensure(pars[-1], "pPr", first=True), "keepNext", {"val": 0})
+        child(find(pars[-1], "w:r"), "br")
+        run(pars[-1], report.meta["subtitle"])
+    fields = [(label, report.meta[key]) for key, label in COVER_FIELDS if report.meta.get(key)]
+    if fields:
+        pars.append(cover_details(fields, profile))
+    if report.meta.get("date"):
+        pars.append(paragraph("ReportCoverDate", report.meta["date"]))
+    last = pars[-1] if pars[-1].tag == q("p") else items(pars[-1], ".//w:p")[-1]
+    child(ensure(last, "pPr", first=True), "keepNext", {"val": 0})
     return pars
 
 
@@ -160,7 +194,7 @@ def finish(package, profile, report):
     foot = footer(package) if page_numbers else None
     has_front = bool(abstract or toc)
     if report.cover:
-        body.extend(cover(report))
+        body.extend(cover(report, profile))
         blank_foot = footer(package, blank=True) if page_numbers else None
         body.append(section_break(section(profile, footer_id=blank_foot)))
     else:
@@ -180,6 +214,7 @@ def finish(package, profile, report):
         header.append(paragraph("ReportHeader", report.meta["running-header"]))
         header_id = add_part(package, "header", header)
     first_heading = True
+    heading_index = 0
     for node in content:
         if node.tag == q("p") and style_id(node).startswith("Heading"):
             for tab in items(node, "w:r/w:tab"):
@@ -188,18 +223,21 @@ def finish(package, profile, report):
                     tab.tag = q("t")
                     tab.set(q("xml:space"), "preserve")
                     tab.text = " "
-            if style_id(node) == "Heading1" and options["chapter_page_break"]:
-                if not first_heading:
-                    props = ensure(node, "pPr", first=True)
-                    props.insert(1, element("pageBreakBefore"))
+            chapter_heading = style_id(node) == "Heading1"
+            if heading_index in report.page_breaks or (chapter_heading and options["chapter_page_break"] and not first_heading):
+                props = ensure(node, "pPr", first=True)
+                props.insert(1, element("pageBreakBefore"))
+            if chapter_heading:
                 first_heading = False
+            heading_index += 1
         body.append(node)
         if node.tag == q("tbl"):
             body.append(paragraph("ReportTableEnd"))
     body.append(section(profile, header=header_id, footer_id=foot, fmt="decimal" if page_numbers else None, restart=page_numbers))
 
     for table in items(body, ".//w:tbl"):
-        apply_table(table, profile)
+        if value(find(table, "w:tblPr/w:tblStyle")) != COVER_TABLE_STYLE:
+            apply_table(table, profile)
     for par in items(body, ".//w:p"):
         if style_id(par) == "ReportEquation":
             math = find(par, "m:oMath")

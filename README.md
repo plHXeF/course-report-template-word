@@ -14,13 +14,15 @@
 
 ## 模板效果
 
-截图来自桌面 Word 渲染的[有限差分实验报告](.agents/skills/course-report-word/assets/demo/report.md)。示例开启了封面、摘要和自动目录。默认正文版式以博士学位论文模板为依据，采用 A4、宋体小四、1.5 倍行距、首行缩进两字和黑体标题。封面、目录、页眉和页码可按课程要求调整。
+截图来自桌面 Word 渲染的[有限差分实验报告](.agents/skills/course-report-word/assets/demo/report.md)。示例采用双列封面信息、带摘要条目的三级自动目录和带细线的正文页眉。正文采用 A4、宋体小四、1.5 倍行距、首行缩进两字和黑体标题。封面独立且不显示页码，中文摘要标 1、目录标 2，正文重新从 1 起编。
 
-| 封面 | 自动目录 |
+| 封面 | 中文摘要 |
 | --- | --- |
-| <a href="docs/screenshots/cover.png"><img src="docs/screenshots/cover.png" alt="有限差分实验报告封面，含课程、作者和日期" width="350"></a> | <a href="docs/screenshots/toc.png"><img src="docs/screenshots/toc.png" alt="Word 自动目录，展示两级章节和页码" width="350"></a> |
-| **正文、编号公式与三线表** | **插图、参考文献与代码附录** |
-| <a href="docs/screenshots/body.png"><img src="docs/screenshots/body.png" alt="宋体正文、居中公式及右侧编号、表题居上的三线表" width="350"></a> | <a href="docs/screenshots/figure.png"><img src="docs/screenshots/figure.png" alt="图题居下的实验曲线、参考文献和 Python 代码附录" width="350"></a> |
+| <a href="docs/screenshots/cover.png"><img src="docs/screenshots/cover.png" alt="有限差分实验报告封面，课程和作者信息分两列排列，无页码" width="350"></a> | <a href="docs/screenshots/abstract.png"><img src="docs/screenshots/abstract.png" alt="中文摘要和关键词，页脚从 1 开始" width="350"></a> |
+| **自动目录** | **正文与编号公式** |
+| <a href="docs/screenshots/toc.png"><img src="docs/screenshots/toc.png" alt="Word 三级目录，包含中文摘要和正文页码，目录页脚标 2" width="350"></a> | <a href="docs/screenshots/body.png"><img src="docs/screenshots/body.png" alt="带页眉细线的宋体正文、居中公式和右侧编号，正文页码从 1 开始" width="350"></a> |
+| **三线表与实验曲线** | **结论、参考文献与附录** |
+| <a href="docs/screenshots/figure.png"><img src="docs/screenshots/figure.png" alt="表题居上的三线表及图题居下的实验曲线" width="350"></a> | <a href="docs/screenshots/appendix.png"><img src="docs/screenshots/appendix.png" alt="课程实验结论、参考文献和 Python 代码附录" width="350"></a> |
 
 ## 科研绘图配色
 
@@ -57,6 +59,8 @@ cd .agents/skills/course-report-word
 python scripts/report.py build assets/demo/report.md -o ../../../build/demo.docx
 python scripts/report.py check ../../../build/demo.docx --source assets/demo/report.md --json
 ```
+
+有桌面 Word 时，可用预览脚本同步更新目录，导出 PDF 和分页报告。检查器可据此核对实际页码和图表题注的位置，并输出 Markdown 预检报告。 [Word 渲染和验收](.agents/skills/course-report-word/references/format.md#word-渲染与交付)
 
 - [起稿文件](.agents/skills/course-report-word/assets/starter.md)
 - [Markdown 写法](.agents/skills/course-report-word/references/authoring.md)

@@ -18,6 +18,29 @@ from layout import finish, make_reference
 from ooxml import Package
 from profile import ASSETS, load_profile
 from source import MARKDOWN, node, prepare
+from word_layout import audit_word_layout
+
+
+def has_errors(issues):
+    return any(issue.get("severity", "ERROR") == "ERROR" for issue in issues)
+
+
+def write_report(path, result):
+    status = "通过" if result["ok"] else "未通过"
+    lines = ["# Word 格式预检", "", f"结构与格式检查结果：{status}。"]
+    if "word_layout" in result:
+        layout = result["word_layout"]
+        lines.extend(["", f"桌面 Word 测得 {layout['pages']} 页，核对了 {len(layout['toc_entries'])} 条目录和 {len(layout['objects'])} 处图表题注。", "",
+                      "| 分节 | 物理起始页 | 显示页码起点 |", "| --- | --- | --- |"])
+        for section in layout["sections"]:
+            lines.append(f"| {section['section']} | {section['physical']} | {section['displayed']} |")
+    else:
+        lines.extend(["", "分页、页码和图表位置可用桌面 Word 渲染后复核。"])
+    for issue in result["issues"]:
+        lines.append(f"\n- **{issue['severity']} `{issue['code']}`** · {issue['location']} — {issue['message']}")
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def execute(pandoc, args, *, cwd=None, data=None):
@@ -88,12 +111,12 @@ def build(pandoc, source, profile, output, custom_profile):
         package = Package(stage)
         finish(package, profile, source)
         problems = audit(package, profile, source)
-        if problems:
+        if has_errors(problems):
             return problems
         ready = directory / "ready.docx"
         package.write(ready)
         ready.replace(output)
-    return []
+    return problems
 
 
 def main():
@@ -109,6 +132,8 @@ def main():
     checker = commands.add_parser("check", parents=[shared], help="检查 DOCX，可选地与源稿对照")
     checker.add_argument("document")
     checker.add_argument("--source")
+    checker.add_argument("--layout", help="preview-word.ps1 为该 DOCX 导出的 Word 分页 JSON")
+    checker.add_argument("--report", help="保存方便人工复核的 Markdown 预检报告")
     linter = commands.add_parser("lint", parents=[shared], help="生成之前检查 Markdown")
     linter.add_argument("source")
     ref = commands.add_parser("reference", parents=[shared], help="生成 Pandoc reference.docx")
@@ -118,7 +143,13 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     problems = []
     output = None
+    layout = None
     try:
+        if args.command == "check" and args.report:
+            path = Path(args.report)
+            protected = (args.document, args.source, args.profile, args.layout)
+            if path.suffix.lower() != ".md" or any(existing and path.resolve() == Path(existing).resolve() for existing in protected):
+                raise ValueError("预检报告须使用不同于输入文件的 .md 路径")
         profile = load_profile(args.profile)
         if args.command in {"build", "lint", "reference"} or args.command == "check" and args.source:
             pandoc = pandoc_command(args.pandoc)
@@ -131,7 +162,11 @@ def main():
             output = output_path(args.output)
             problems = build(pandoc, source, profile, output, args.profile is not None)
         elif not problems and args.command == "check":
-            problems = audit(Package(args.document), profile, source)
+            package = Package(args.document)
+            problems = audit(package, profile, source)
+            if args.layout:
+                findings, layout = audit_word_layout(args.layout, args.document, package)
+                problems.extend(findings)
         elif args.command == "reference":
             output = output_path(args.output)
             output.parent.mkdir(parents=True, exist_ok=True)
@@ -139,19 +174,29 @@ def main():
                 ready = Path(directory) / "reference.docx"
                 reference(pandoc, profile).write(ready)
                 ready.replace(output)
-    except (OSError, ValueError, RuntimeError, KeyError, BadZipFile, XMLSyntaxError) as error:
-        problems = [{"code": "WORKFLOW", "location": args.command, "message": str(error)}]
-    result = {"ok": not problems, "phase": args.command, "issues": problems}
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, BadZipFile, XMLSyntaxError) as error:
+        problems.append({"code": "WORKFLOW", "location": args.command, "message": str(error)})
+    for problem in problems:
+        problem.setdefault("severity", "ERROR")
+    result = {"ok": not has_errors(problems), "phase": args.command, "issues": problems}
+    if layout is not None:
+        result["word_layout"] = layout
+    if args.command == "check" and args.report and not any(problem["code"] == "WORKFLOW" for problem in problems):
+        try:
+            write_report(args.report, result)
+        except OSError as error:
+            problems.append({"code": "WORKFLOW", "location": args.report, "message": str(error), "severity": "ERROR"})
+            result["ok"] = False
     if output is not None and result["ok"]:
         result["output"] = str(output)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
-    elif problems:
-        for problem in problems:
-            print(f"[{problem['code']}] {problem['location']} — {problem['message']}")
     else:
-        print(f"{args.command} 通过" + (f" — {output}" if output else ""))
-    return int(bool(problems))
+        for problem in problems:
+            print(f"[{problem['severity']} {problem['code']}] {problem['location']} — {problem['message']}")
+        if result["ok"]:
+            print(f"{args.command} 通过" + (f" — {output}" if output else ""))
+    return int(not result["ok"])
 
 
 if __name__ == "__main__":

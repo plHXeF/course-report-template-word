@@ -9,8 +9,8 @@ from urllib.parse import unquote, urlsplit
 
 MARKDOWN = "markdown+implicit_figures+fenced_divs+citations+tex_math_dollars"
 ATTRIBUTES = {"Header": 1, **dict.fromkeys(("Div", "Span", "CodeBlock", "Code", "Table", "Figure", "Link", "Image"), 0)}
-COVER_FIELDS = (("course", "课程"), ("author", "姓名"), ("student-id", "学号"), ("department", "院系"),
-                ("major", "专业 / 班级"), ("instructor", "任课教师"), ("date", "日期"))
+COVER_FIELDS = (("course", "课程名称"), ("author", "学生姓名"), ("student-id", "学号"), ("department", "院系"),
+                ("major", "专业／班级"), ("instructor", "任课教师"))
 LABELS = {"Figure": "图", "Table": "表", "Equation": "式"}
 
 
@@ -76,6 +76,7 @@ class Source:
     counts: Counter = field(default_factory=Counter)
     numbers: dict = field(default_factory=lambda: {kind: [] for kind in LABELS})
     headings: list = field(default_factory=list)
+    page_breaks: set = field(default_factory=set)
     problems: list = field(default_factory=list)
 
     def issue(self, code, location, message):
@@ -150,6 +151,8 @@ def prepare(ast, path, profile):
                 report.issue("SRC_HEADING", location, "标题须从一级开始，逐级使用，最多四级")
             previous_level = level
             numbered = "unnumbered" not in attrs[1]
+            if "new-page" in attrs[1]:
+                report.page_breaks.add(len(report.headings))
             report.headings.append((level, plain(heading, include_math=False), numbered and options["number_headings"]))
             if level == 1 and numbered:
                 chapter += 1
@@ -193,8 +196,10 @@ def prepare(ast, path, profile):
                 report.issue("SRC_ABSTRACT", location, "摘要须在正文前，使用有内容的文本块")
             report.abstracts += 1
             title = dict(content[0][2]).get("title", "摘 要")
+            abstract_paragraphs = [styled("Report Keywords", [part]) if part["t"] in {"Para", "Plain"} and
+                                   re.match(r"^关键词[：:\s]", plain(part)) else part for part in content[1]]
             abstract_blocks.extend([styled("Report Front Title", [node("Para", inlines(title))], content[0][0]),
-                                    styled("Report Abstract", content[1])])
+                                    styled("Report Abstract", abstract_paragraphs)])
             continue
 
         if "equation" in classes:

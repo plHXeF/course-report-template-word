@@ -14,5 +14,5 @@ description: 根据课程要求编写、迁移或验收中文课程论文、实�
    python scripts/report.py check build/report.docx --source assets/demo/report.md --json
    ```
 
-4. `SRC_` 问题回 Markdown、配置或资源文件修正，`DOC_` 问题根据定位复核实际 Word 结构与课程要求。遇到可重复的生成问题，优先改生成规则并重新构建；一改样式就复查经过 Word 保存的版本。`--json` 提供问题代码、位置和原因，退出码 `1` 表示校验失败。
-5. 用 Word 或可用的文档渲染器检查最终版本的每一页。目录存在时更新整个目录并复查页码，确认封面分节、正文页码、公式、图表分页、表格宽度和字体显示。Windows 有桌面 Word 时可用 [预览脚本](references/format.md#word-渲染与交付) 同时生成 PDF 和更新目录后的 DOCX。复查该 DOCX 后交付，说明尚无法验证的渲染项目。按用户要求保留源稿和资源，预览图、临时文件和中间产物放在 `build/` 或临时目录。
+4. `SRC_` 问题回 Markdown、配置或资源文件修正，`DOC_` 问题根据定位复核实际 Word 结构与课程要求。遇到可重复的生成问题，优先改生成规则并重新构建。`--json` 提供问题代码、级别、位置和原因。`ERROR` 阻止通过，`WARN` 提示复核。
+5. 用 Word 或可用的文档渲染器检查最终版本的每一页。Windows 有桌面 Word 时用 [预览脚本](references/format.md#word-渲染与交付) 更新整个目录，生成 PDF、DOCX 副本和可选分页 JSON。用 `check --layout` 复核更新后的 DOCX，核对封面分节、实际目录页码和图表题注是否同页。再从预览确认公式、表格宽度和字体显示。说明交付件中仍需人工复核的项目。预览图和中间产物可放在 `build/` 或临时目录。

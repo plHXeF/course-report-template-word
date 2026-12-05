@@ -5,9 +5,10 @@ from pathlib import PurePosixPath
 import posixpath
 import re
 
-from layout import DOCUMENT, RELATIONSHIPS, STYLES
+from layout import COVER_TABLE_STYLE, DOCUMENT, RELATIONSHIPS, STYLES
 from ooxml import find, items, q, style_id, text, value
-from profile import BODY_STYLES, CAPTION_STYLES, page_properties, paragraph_format, style_specs, table_rules, text_width
+from profile import BODY_STYLES, CAPTION_STYLES, page_properties, style_format, style_specs, table_rules, text_width
+from source import COVER_FIELDS
 
 
 def detail(par):
@@ -81,14 +82,21 @@ def effective_matches(target, chain):
             return False
     if target.tag == q("rFonts"):
         return not any(q(theme) in observed for theme in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"))
+    if len(target):
+        candidates = [item for group in reversed(chain) if (item := group.find(target.tag)) is not None]
+        for spec in target:
+            actual = next((child for item in candidates for child in item if child.tag == spec.tag and
+                           (spec.tag != q("tab") or value(child, "pos") == value(spec, "pos"))), None)
+            if actual is None or any(actual.get(key) != val for key, val in spec.attrib.items()):
+                return False
     return True
 
 
 def audit(package, profile, source=None):
     problems = []
 
-    def issue(code, location, message):
-        problems.append({"code": code, "location": location, "message": message})
+    def issue(code, location, message, severity="ERROR"):
+        problems.append({"code": code, "location": location, "message": message, "severity": severity})
 
     document = package.xml(DOCUMENT)
     body = find(document, "w:body")
@@ -117,17 +125,16 @@ def audit(package, profile, source=None):
         if key is None:
             issue("DOC_STYLE_MISSING", f"styles.xml/{identifier}", "缺少所需的 Word 样式")
             continue
-        expected = paragraph_format(profile, **specs[identifier][1])
+        expected = style_format(profile, identifier, specs[identifier][1])
         for group, properties in zip(("pPr", "rPr"), expected):
             chain = style_chain(styles, all_styles, key, group)
             for target in properties:
-                if identifier.startswith("TOC") and identifier[-1:].isdigit() and target.tag == q("ind"):
-                    target.set(q("left"), str((int(identifier[-1]) - 1) * 300))
                 if not effective_matches(target, chain):
                     key = target.tag.rsplit("}", 1)[-1]
                     issue("DOC_STYLE", f"styles.xml/{identifier}/{key}", "样式属性偏离课程配置，请检查参考样式或重新构建")
 
     headings = []
+    heading_breaks = set()
     numbers = {"Equation": [], "Figure": [], "Table": []}
     style_counts = Counter()
     drawing_count = math_count = 0
@@ -155,10 +162,19 @@ def audit(package, profile, source=None):
                 issue("DOC_CAPTION", location, "题注须含正确的类型、序号和标题")
             else:
                 numbers["Table" if kind == "表" else "Figure"].append(number[1])
+            if text(par).rstrip().endswith(("。", "；", ";", "，", ",")):
+                issue("DOC_CAPTION_PUNCTUATION", location, "请核对题注末尾标点是否符合课程要求", "WARN")
         if re.fullmatch(r"Heading[1-4]", identifier):
+            if enabled(find(par, "w:pPr/w:pageBreakBefore")):
+                heading_breaks.add(len(headings))
             title = "".join(part.text or "" for part in par.iter(q("t"))
                             if value(find(part.getparent(), "w:rPr/w:rStyle")) != "SectionNumber").strip()
-            numbered = any(value(item) == "SectionNumber" for item in items(par, "w:r/w:rPr/w:rStyle"))
+            number_run = next((run for run in items(par, "w:r") if value(find(run, "w:rPr/w:rStyle")) == "SectionNumber"), None)
+            numbered = number_run is not None
+            if numbered:
+                visible = text(par)
+                if not re.match(r"^\d+(?:\.\d+)* [^\s]", visible) or not re.fullmatch(r"\d+(?:\.\d+)*", text(number_run)):
+                    issue("DOC_HEADING_SEPARATOR", location, "章节编号后应有一个半角空格")
             headings.append((int(identifier[-1]), title, numbered))
         if identifier not in word_keys:
             issue("DOC_STYLE_MISSING", location, f"使用了未定义的样式 {identifier}")
@@ -168,7 +184,7 @@ def audit(package, profile, source=None):
             continue
         if not text(par):
             continue
-        ppr, rpr = paragraph_format(profile, **specs[identifier][1]) if identifier in specs else (None, None)
+        ppr, rpr = style_format(profile, identifier, specs[identifier][1]) if identifier in specs else (None, None)
         if ppr is None:
             continue
         candidate = find(par, "w:pPr")
@@ -202,7 +218,17 @@ def audit(package, profile, source=None):
                 continue
             break
 
-    tables = items(body, ".//w:tbl")
+    tables, cover_tables = [], []
+    for table in items(body, ".//w:tbl"):
+        target = cover_tables if value(find(table, "w:tblPr/w:tblStyle")) == COVER_TABLE_STYLE else tables
+        target.append(table)
+    for table in cover_tables:
+        style = find(table, "w:tblPr/w:jc")
+        rows = [items(row, "w:tc") for row in items(table, "w:tr")]
+        if value(style) != "center" or not rows or any(len(row) != 2 for row in rows):
+            issue("DOC_COVER_DETAILS", "封面信息", "封面信息应使用居中的双列布局")
+    if len(cover_tables) > 1 or cover_tables and not style_counts["ReportCoverTitle"]:
+        issue("DOC_COVER_DETAILS", "封面信息", "封面信息表须属于一个封面")
     for index, table in enumerate(tables, 1):
         location = f"表格 {index}"
         caption = table.getprevious()
@@ -270,6 +296,8 @@ def audit(package, profile, source=None):
         issue("DOC_SECTION_COUNT", "文档分节", f"应有 {len(expected_sections)} 节，实际 {len(sections)} 节")
     for index, (section, (label, format_, numbered)) in enumerate(zip(sections, expected_sections), 1):
         location = f"第 {index} 节 {label}"
+        if value(find(section, "w:type"), default="nextPage") != "nextPage":
+            issue("DOC_SECTION_BREAK", location, "报告各节应在下一页开始")
         size, margins = page_properties(profile)
         for tag, expected in (("pgSz", size), ("pgMar", margins)):
             node = find(section, f"w:{tag}")
@@ -296,6 +324,10 @@ def audit(package, profile, source=None):
                 issue("DOC_PAGE_NUMBER", location, f"页码应采用 {format_}，从 1 开始")
     if toc and (len(toc) != 1 or f'"1-{options["toc_depth"]}"' not in toc[0]):
         issue("DOC_TOC", "目录", "Word TOC 域的标题级数偏离课程配置")
+    if toc and style_counts["ReportFrontTitle"] and r"\u" not in toc[0].split():
+        issue("DOC_TOC_ABSTRACT", "目录", "TOC 域缺少摘要条目的 Word 样式映射")
+    if toc and not any(style_counts[f"TOC{level}"] for level in range(1, 5)):
+        issue("DOC_TOC_PENDING", "目录", "目录域尚无缓存条目，请在 Word 更新整个目录并复查页码", "WARN")
 
     if source:
         if cover != source.cover or bool(toc) != source.toc or style_counts["ReportFrontTitle"] != source.abstracts:
@@ -315,6 +347,13 @@ def audit(package, profile, source=None):
         for index, (level, title, numbered) in enumerate(source.headings):
             if index >= len(headings) or (level, normalize(title), numbered) != (headings[index][0], normalize(headings[index][1]), headings[index][2]):
                 issue("DOC_HEADING", f"标题 {index + 1} {title}", "Word 标题层级、文字或编号与源稿不一致")
+            if index in source.page_breaks and index not in heading_breaks:
+                issue("DOC_HEADING_PAGE_BREAK", f"标题 {index + 1} {title}", "标题未保留源稿的另起页标记")
+        if source.cover:
+            expected_details = [(label, source.meta[key]) for key, label in COVER_FIELDS if source.meta.get(key)]
+            actual_details = [tuple(text(cell).strip() for cell in items(row, "w:tc")) for table in cover_tables for row in items(table, "w:tr")]
+            if actual_details != expected_details:
+                issue("DOC_COVER_DETAILS", "封面信息", "封面信息与源稿 YAML 不一致")
         extra = headings[len(source.headings):]
         bibliography_title = source.meta.get("reference-section-title", "参考文献")
         if extra and (len(extra) != 1 or extra[0][1:] != (bibliography_title, False)):
