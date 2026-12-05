@@ -1,0 +1,12 @@
+/原始参考/
+/.qa/
+/build/
+/dist/
+/.venv/
+__pycache__/
+*.py[cod]
+~$*
+*.tmp
+*.log
+Thumbs.db
+.DS_Store

@@ -1,0 +1,6 @@
+{
+  "page": {"width_mm": 210, "height_mm": 297, "top_mm": 25, "right_mm": 20, "bottom_mm": 20, "left_mm": 25, "header_mm": 15, "footer_mm": 15},
+  "fonts": {"east_asia": "宋体", "heading_east_asia": "黑体", "latin": "Times New Roman", "code": "Consolas"},
+  "text": {"size_pt": 12, "line_multiple": 1.5, "first_line_chars": 2, "heading_sizes_pt": [22, 16, 14, 12], "caption_pt": 10.5, "bibliography_pt": 10.5, "table_pt": 10.5, "code_pt": 9},
+  "report": {"cover": false, "toc": false, "toc_depth": 3, "number_headings": true, "chapter_page_break": false, "object_numbering": "chapter", "page_numbers": true, "front_number_format": "decimal", "table_style": "three-line"}
+}
