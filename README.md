@@ -1,10 +1,53 @@
 # 中文课程报告 Word Skill
 
-在 Codex 打开本仓库即可使用 [`$course-report-word`](.agents/skills/course-report-word/SKILL.md)。在其他项目使用时，把完整的 `.agents/skills/course-report-word` 目录复制到该项目的 `.agents/skills/`，或者放到 Codex 用户技能目录。
+## 适配 Agent 工作流
 
-给 Agent 的请求可以写成“用 `$course-report-word` 把这些材料做成《数值分析》课程实验报告，按附件格式生成 Word，更新目录并检查分页”。格式以课程要求为先，默认根据博士学位论文模板提炼，适用于中文课程论文、实验报告和大作业。
+用 Markdown 写正文、用 LaTeX 写公式，生成可以在 Word 里继续编辑的 `.docx`。Agent 可以根据课程附件调整格式，生成后用检查器定位问题，再回到源稿或课程配置里修正。适用于课程论文、实验报告、大作业和课程设计。
 
-## 试跑
+### 一句话让 Agent 用模板生成报告
+
+```text
+用 https://github.com/plHXeF/course-report-template-word 的 course-report-word Skill，把我提供的材料写成《课程名称》的〈报告题目〉，以课程附件为格式依据，生成可编辑的 Word，修正格式检查发现的问题，并检查目录和分页后交付 DOCX 与 Markdown 源稿。
+```
+
+在 Codex 中打开本仓库可直接调用 `$course-report-word`。在其他项目中，将完整的 `.agents/skills/course-report-word` 目录放到该项目的 `.agents/skills/`。其他 Agent 可以读取同一份 [SKILL.md](.agents/skills/course-report-word/SKILL.md) 执行构建和检查。
+
+## 模板效果
+
+截图来自桌面 Word 渲染的[有限差分实验报告](.agents/skills/course-report-word/assets/demo/report.md)。示例开启了封面、摘要和自动目录。默认正文版式以博士学位论文模板为依据，采用 A4、宋体小四、1.5 倍行距、首行缩进两字和黑体标题。封面、目录、页眉和页码可按课程要求调整。
+
+| 封面 | 自动目录 |
+| --- | --- |
+| <a href="docs/screenshots/cover.png"><img src="docs/screenshots/cover.png" alt="有限差分实验报告封面，含课程、作者和日期" width="350"></a> | <a href="docs/screenshots/toc.png"><img src="docs/screenshots/toc.png" alt="Word 自动目录，展示两级章节和页码" width="350"></a> |
+| **正文、编号公式与三线表** | **插图、参考文献与代码附录** |
+| <a href="docs/screenshots/body.png"><img src="docs/screenshots/body.png" alt="宋体正文、居中公式及右侧编号、表题居上的三线表" width="350"></a> | <a href="docs/screenshots/figure.png"><img src="docs/screenshots/figure.png" alt="图题居下的实验曲线、参考文献和 Python 代码附录" width="350"></a> |
+
+## 科研绘图配色
+
+这里附带 LaTeX 版的三套原始科研绘图看板。每套包含分类色板、连续色板、发散色板和图表示例，可用于报告插图。 [原始配色目录](https://github.com/plHXeF/course-report-template/tree/0e1a0637f76045265deaf8b0624aa7fa48fa9d6c/plotcolor)
+
+| 三月七 · 樱花冰晶 | 藿藿 · 绿青蓝 | 流萤 · 荧青余烬 |
+| --- | --- | --- |
+| <a href="plotcolor/march7_scientific_palette.png"><img src="plotcolor/march7_scientific_palette.png" alt="樱花冰晶科研绘图配色看板" width="260"></a> | <a href="plotcolor/huohuo_scientific_palette.png"><img src="plotcolor/huohuo_scientific_palette.png" alt="绿青蓝科研绘图配色看板" width="260"></a> | <a href="plotcolor/firefly_scientific_palette.png"><img src="plotcolor/firefly_scientific_palette.png" alt="荧青余烬科研绘图配色看板" width="260"></a> |
+| [PDF](plotcolor/march7_scientific_palette.pdf) · [SVG](plotcolor/march7_scientific_palette.svg) | [PDF](plotcolor/huohuo_scientific_palette.pdf) · [SVG](plotcolor/huohuo_scientific_palette.svg) | [PDF](plotcolor/firefly_scientific_palette.pdf) · [SVG](plotcolor/firefly_scientific_palette.svg) |
+
+| 配色 | 分类色值 |
+| --- | --- |
+| 樱花冰晶 | `#EBA5C4` `#D78DAE` `#B7A6DA` `#B5D3F1` `#79AEE4` `#7BC5C8` `#E5C29D` `#697DA7` |
+| 绿青蓝 | `#CDE7C4` `#A8DFC7` `#7CD4C5` `#58C9CD` `#64BDD9` `#7CAFE4` `#96A8E8` `#B1B2EC` |
+| 荧青余烬 | `#93D1B7` `#42B5A2` `#2C9B9F` `#73C5D5` `#789EBF` `#586A8A` `#E5B56C` `#E78D70` |
+
+在 Matplotlib 中可用色彩循环为每条数据系列分配颜色，下面以荧青余烬为例。
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rcParams["axes.prop_cycle"] = plt.cycler(
+    color=["#42B5A2", "#2C9B9F", "#73C5D5", "#E5B56C", "#E78D70"]
+)
+```
+
+## 本地试跑
 
 准备 Python 3.10+、`lxml` 和 Pandoc 3.8.2+。Windows 上的桌面 Word 可用于分页预览和目录更新。
 
@@ -18,3 +61,7 @@ python scripts/report.py check ../../../build/demo.docx --source assets/demo/rep
 - [起稿文件](.agents/skills/course-report-word/assets/starter.md)
 - [Markdown 写法](.agents/skills/course-report-word/references/authoring.md)
 - [课程格式覆盖和 Word 预览](.agents/skills/course-report-word/references/format.md)
+
+## 问题与建议
+
+遇到生成报错、Word 排版异常，或有想支持的课程格式，欢迎提 Issue。反馈排版问题时，可以附上最小复现 Markdown、课程格式配置、`--json` 检查输出，以及 Pandoc 和 Word 的版本。 [提交 Issue](https://github.com/plHXeF/course-report-template-word/issues/new)
