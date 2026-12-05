@@ -24,6 +24,14 @@
 | **三线表与实验曲线** | **结论、参考文献与附录** |
 | <a href="docs/screenshots/figure.png"><img src="docs/screenshots/figure.png" alt="表题居上的三线表及图题居下的实验曲线" width="350"></a> | <a href="docs/screenshots/appendix.png"><img src="docs/screenshots/appendix.png" alt="课程实验结论、参考文献和 Python 代码附录" width="350"></a> |
 
+### 排版细节
+
+| 目录层级与页码 | 可编辑公式与右侧编号 |
+| --- | --- |
+| <a href="docs/screenshots/toc-detail.png"><img src="docs/screenshots/toc-detail.png" alt="目录局部，含中文摘要、三级标题、点引导线和右对齐页码" width="390"></a> | <a href="docs/screenshots/equation-detail.png"><img src="docs/screenshots/equation-detail.png" alt="正文局部，含居中的分式和右对齐的公式编号" width="390"></a> |
+| **三线表与表注** | **实验曲线与图题** |
+| <a href="docs/screenshots/table-detail.png"><img src="docs/screenshots/table-detail.png" alt="完整三线表，含上方表题、右对齐数值和下方数据来源" width="390"></a> | <a href="docs/screenshots/figure-detail.png"><img src="docs/screenshots/figure-detail.png" alt="双对数实验曲线，含图例、坐标标注和位于下方的图题" width="390"></a> |
+
 ## 科研绘图配色
 
 这里附带 LaTeX 版的三套原始科研绘图看板。每套包含分类色板、连续色板、发散色板和图表示例，可用于报告插图。 [原始配色目录](https://github.com/plHXeF/course-report-template/tree/0e1a0637f76045265deaf8b0624aa7fa48fa9d6c/plotcolor)
