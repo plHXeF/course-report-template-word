@@ -12,6 +12,33 @@
 
 在 Codex 中打开本仓库可直接调用 `$course-report-word`。在其他项目中，将完整的 `.agents/skills/course-report-word` 目录放到该项目的 `.agents/skills/`。其他 Agent 可以读取同一份 [SKILL.md](.agents/skills/course-report-word/SKILL.md) 执行构建和检查。
 
+### Skill 工作流程
+
+```mermaid
+flowchart TD
+    accTitle: Word 课程报告的生成和验收流程
+    accDescr: Agent 参考课程要求和 Word 模板起草报告，再根据检查结果调整源稿或配置，重新构建直到通过。
+
+    inputs(["课程要求 · 材料 · 参考模板"]):::start
+    draft["Agent 起草 Markdown<br/>公式采用 LaTeX"]:::process
+    build["校验源稿并套用参考样式<br/>Pandoc 生成 DOCX"]:::process
+    verify{"格式与分页<br/>复核通过？"}:::decision
+    revise["按诊断修改源稿或格式配置"]:::revision
+    deliver(["交付 DOCX 与 Markdown"]):::done
+
+    inputs --> draft --> build --> verify
+    verify -->|有问题| revise
+    revise -->|重新生成| build
+    verify -->|通过| deliver
+
+    classDef start fill:#93D1B7,stroke:#2C9B9F,color:#142F32
+    classDef process fill:#EAF7F6,stroke:#42B5A2,color:#142F32
+    classDef decision fill:#E5B56C,stroke:#886831,color:#2F2617
+    classDef revision fill:#E78D70,stroke:#A94E37,color:#341F19
+    classDef done fill:#586A8A,stroke:#789EBF,color:#FFFFFF
+    linkStyle 3,4 stroke:#C26C51,stroke-width:2px
+```
+
 ## 模板效果
 
 截图来自桌面 Word 渲染的[有限差分实验报告](.agents/skills/course-report-word/assets/demo/report.md)。示例采用双列封面信息、带摘要条目的三级自动目录和带细线的正文页眉。正文采用 A4、宋体小四、1.5 倍行距、首行缩进两字和黑体标题。封面独立且不显示页码，中文摘要标 1、目录标 2，正文重新从 1 起编。
