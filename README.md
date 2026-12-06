@@ -7,7 +7,7 @@
 ### 一句话让 Agent 用模板生成报告
 
 ```text
-用 https://github.com/plHXeF/course-report-template-word 的 course-report-word Skill，把我提供的材料写成《课程名称》的〈报告题目〉，以课程附件为格式依据，生成可编辑的 Word，修正格式检查发现的问题，并检查目录和分页后交付 DOCX 与 Markdown 源稿。
+用 https://github.com/plHXeF/course-report-template-word 的 course-report-word Skill，做出一份xx报告，课程名称《xxx》。生成可编辑的 Word，修正格式检查发现的问题，并检查目录和分页后交付 DOCX 与 Markdown 源稿。具体要求<prompt>你自己的提示词</prompt>。
 ```
 
 在 Codex 中打开本仓库可直接调用 `$course-report-word`。在其他项目中，将完整的 `.agents/skills/course-report-word` 目录放到该项目的 `.agents/skills/`。其他 Agent 可以读取同一份 [SKILL.md](.agents/skills/course-report-word/SKILL.md) 执行构建和检查。
