@@ -92,7 +92,7 @@ def effective_matches(target, chain):
     return True
 
 
-def audit(package, profile, source=None):
+def audit(package, profile, source=None, *, final=False):
     problems = []
 
     def issue(code, location, message, severity="ERROR"):
@@ -115,6 +115,9 @@ def audit(package, profile, source=None):
 
     paragraphs = items(body, ".//w:p")
     options = profile["report"]
+    page_size, page_margins = page_properties(profile)
+    width = text_width(profile)
+    height = page_size["h"] - page_margins["top"] - page_margins["bottom"]
     region_styles = set()
     for name in package.parts:
         if re.fullmatch(r"word/(header|footer)\d+\.xml", name):
@@ -145,8 +148,10 @@ def audit(package, profile, source=None):
         drawings = items(par, ".//wp:inline/wp:extent") + items(par, ".//wp:anchor/wp:extent")
         drawing_count += len(drawings)
         for extent in drawings:
-            if int(extent.get("cx", 0)) > (text_width(profile) + 2) * 635:
+            if int(extent.get("cx", 0)) > (width + 2) * 635:
                 issue("DOC_IMAGE_WIDTH", location, "图片宽于正文可用宽度")
+            if int(extent.get("cy", 0)) > (height + 2) * 635:
+                issue("DOC_IMAGE_HEIGHT", location, "图片高于单页正文可用高度")
         math = items(par, ".//m:oMath")
         math_count += len(math)
         if identifier == "ReportEquation":
@@ -180,14 +185,19 @@ def audit(package, profile, source=None):
             issue("DOC_STYLE_MISSING", location, f"使用了未定义的样式 {identifier}")
         elif identifier not in specs and text(par) and not any(ancestor.tag == q("sdt") for ancestor in par.iterancestors()):
             issue("DOC_STYLE_UNEXPECTED", location, f"段落使用了报告配置之外的样式 {identifier}")
-        if identifier not in BODY_STYLES | CAPTION_STYLES | {"Bibliography", "ReportTableText"} and not identifier.startswith("Heading"):
+        candidate = find(par, "w:pPr")
+        if identifier in specs and identifier not in {"ReportCoverTitle", "ReportCoverItem"}:
+            for tag, option in (("keepNext", "keep"), ("keepLines", "together")):
+                prop = find(candidate, f"w:{tag}")
+                if specs[identifier][1].get(option) and prop is not None and not enabled(prop):
+                    issue("DOC_KEEP_OVERRIDE", location, f"{tag} 取消了此样式要求的分页保护")
+        if identifier not in BODY_STYLES | CAPTION_STYLES | {"Bibliography", "ReportTableText", "ReportEquation", "ReportKeywords"} and not identifier.startswith("Heading"):
             continue
         if not text(par):
             continue
         ppr, rpr = style_format(profile, identifier, specs[identifier][1]) if identifier in specs else (None, None)
         if ppr is None:
             continue
-        candidate = find(par, "w:pPr")
         in_list = find(candidate, "w:numPr") is not None
         for tag in ("spacing", "ind", "jc"):
             # Table column alignment and list indentation are semantic writer overrides.
@@ -206,11 +216,13 @@ def audit(package, profile, source=None):
             if conflict:
                 issue("DOC_PARAGRAPH_OVERRIDE", location, f"直接段落格式覆盖了样式 {tag} {', '.join(conflict)}")
         for props in items(par, ".//w:r/w:rPr"):
-            for tag in ("rFonts", "sz", "szCs"):
+            for tag in ("rFonts", "sz", "szCs", "color"):
                 observed = find(props, f"w:{tag}")
                 conflict = controlled_attributes(observed, find(rpr, f"w:{tag}"))
                 if observed is not None and tag == "rFonts":
                     conflict.extend(key for key in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme") if value(observed, key))
+                if tag == "color" and value(observed) == "auto":
+                    conflict = [key for key in conflict if key != "val"]
                 if conflict:
                     issue("DOC_RUN_OVERRIDE", location, f"直接字符格式覆盖了样式 {tag} {', '.join(conflict)}")
                     break
@@ -246,8 +258,14 @@ def audit(package, profile, source=None):
             if any(value(borders, attr) != str(val) for attr, val in expected.items()):
                 issue("DOC_TABLE_BORDER", location, f"表格边线 {side} 偏离课程配置")
         widths = items(table, "w:tblGrid/w:gridCol")
-        if sum(int(value(col, "w", 0)) for col in widths) > text_width(profile) + 2:
+        if sum(int(value(col, "w", 0)) for col in widths) > width + 2:
             issue("DOC_TABLE_WIDTH", location, "表格网格宽于正文可用宽度")
+        declared = find(table, "w:tblPr/w:tblW")
+        kind = value(declared, "type")
+        size = value(declared, "w", "0")
+        declared_width = float(size.rstrip("%")) if size.endswith("%") else int(size)
+        if (kind == "dxa" and declared_width > width + 2) or (kind == "pct" and declared_width > (100.05 if size.endswith("%") else 5002)):
+            issue("DOC_TABLE_WIDTH", location, "表格首选宽度超出正文版心")
         headers = [row for row in items(table, "w:tr") if enabled(find(row, "w:trPr/w:tblHeader"))]
         if not headers:
             issue("DOC_TABLE_HEADER", location, "表格缺少可跨页重复的表头")
@@ -298,8 +316,7 @@ def audit(package, profile, source=None):
         location = f"第 {index} 节 {label}"
         if value(find(section, "w:type"), default="nextPage") != "nextPage":
             issue("DOC_SECTION_BREAK", location, "报告各节应在下一页开始")
-        size, margins = page_properties(profile)
-        for tag, expected in (("pgSz", size), ("pgMar", margins)):
+        for tag, expected in (("pgSz", page_size), ("pgMar", page_margins)):
             node = find(section, f"w:{tag}")
             for attr, val in expected.items():
                 observed = value(node, attr)
@@ -327,7 +344,9 @@ def audit(package, profile, source=None):
     if toc and style_counts["ReportFrontTitle"] and r"\u" not in toc[0].split():
         issue("DOC_TOC_ABSTRACT", "目录", "TOC 域缺少摘要条目的 Word 样式映射")
     if toc and not any(style_counts[f"TOC{level}"] for level in range(1, 5)):
-        issue("DOC_TOC_PENDING", "目录", "目录域尚无缓存条目，请在 Word 更新整个目录并复查页码", "WARN")
+        issue("DOC_TOC_PENDING", "目录", "目录域尚无缓存条目，请在 Word 更新整个目录并复查页码", "ERROR" if final else "WARN")
+    if final and any(items(body, f".//w:{tag}") for tag in ("ins", "del", "moveFrom", "moveTo")):
+        issue("DOC_TRACKED_CHANGES", "正文", "交付前核实并处理尚未定稿的修订内容")
 
     if source:
         if cover != source.cover or bool(toc) != source.toc or style_counts["ReportFrontTitle"] != source.abstracts:

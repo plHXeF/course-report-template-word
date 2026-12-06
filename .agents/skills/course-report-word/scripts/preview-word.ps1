@@ -62,11 +62,30 @@ function Get-WordLayout($Doc) {
     })
     $figureRange = $null
     $tableIndex = 0
+    $equations = [Collections.Generic.List[object]]::new()
     $reportTables = @($Doc.Tables | Where-Object { $_.Range.Paragraphs.Item(1).Range.Style.NameLocal -ne 'Report Cover Item' })
     $objects = @(foreach ($paragraph in $Doc.Paragraphs) {
         $range = $paragraph.Range
         $style = $range.Style.NameLocal
-        if ($style -eq 'Captioned Figure') {
+        if ($style -eq 'Report Equation' -and $range.OMaths.Count -eq 1) {
+            $mathRange = $range.OMaths.Item(1).Range
+            $mathStart = $Doc.Range($mathRange.Start, $mathRange.Start)
+            $mathEnd = $Doc.Range($mathRange.End, $mathRange.End)
+            $labelEnd = $Doc.Range($range.End - 1, $range.End - 1)
+            $page = $range.Sections.Item(1).PageSetup
+            $equations.Add([ordered]@{
+                label = ($range.Text.Trim() -split "`t")[-1]
+                page = [int]$mathStart.Information(3)
+                label_page = [int]$labelEnd.Information(3)
+                math_y_pt = [double]$mathStart.Information(6)
+                label_y_pt = [double]$labelEnd.Information(6)
+                math_left_pt = [double]$mathStart.Information(5)
+                math_right_pt = [double]$mathEnd.Information(5)
+                label_right_pt = [double]$labelEnd.Information(5)
+                body_left_pt = [double]$page.LeftMargin
+                body_right_pt = [double]($page.PageWidth - $page.RightMargin)
+            })
+        } elseif ($style -eq 'Captioned Figure') {
             $figureRange = $Doc.Range($range.Start, $range.Start)
         } elseif ($style -eq 'Image Caption' -and $figureRange) {
             $captionRange = $Doc.Range($range.Start, $range.Start)
@@ -76,19 +95,31 @@ function Get-WordLayout($Doc) {
             $tableIndex++
             if ($tableIndex -le $reportTables.Count) {
                 $captionRange = $Doc.Range($range.Start, $range.Start)
-                $tableStart = $reportTables[$tableIndex - 1].Range.Start
+                $table = $reportTables[$tableIndex - 1]
+                $tableStart = $table.Range.Start
                 $tableRange = $Doc.Range($tableStart, $tableStart)
-                [ordered]@{ caption = $range.Text.Trim(); caption_page = [int]$captionRange.Information(3); object_page = [int]$tableRange.Information(3) }
+                $widths = foreach ($row in ($table.Range.Cells | Group-Object RowIndex)) {
+                    ($row.Group | Measure-Object -Property Width -Sum).Sum
+                }
+                $page = $tableRange.Sections.Item(1).PageSetup
+                [ordered]@{
+                    caption = $range.Text.Trim()
+                    caption_page = [int]$captionRange.Information(3)
+                    object_page = [int]$tableRange.Information(3)
+                    table_width_pt = [double](($widths | Measure-Object -Maximum).Maximum)
+                    body_width_pt = [double]($page.PageWidth - $page.LeftMargin - $page.RightMargin)
+                }
             }
         }
     })
     return [ordered]@{
-        version = 1
+        version = 2
         pages = [int]$Doc.ComputeStatistics(2)
         toc_count = [int]$Doc.TablesOfContents.Count
         sections = $sections
         toc_entries = $entries
         objects = $objects
+        equations = $equations.ToArray()
     }
 }
 

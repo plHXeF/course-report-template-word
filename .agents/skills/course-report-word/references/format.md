@@ -20,15 +20,36 @@
 
 `table_style` 可选 `three-line` 或 `grid`。`number_headings` 控制标题编号，`chapter_page_break` 让首章之后的一级标题另起页；`page_numbers` 控制页脚页码。`object_numbering` 可选 `chapter` 或 `continuous`。类别独立计数，正文第一章之前的对象用连续编号。课程只要求可编辑内容时，直接输出 `.docx`。`reference` 子命令能按配置再生成 Pandoc 样式包，默认版已放在 `assets/reference.docx`。单独使用 `pandoc --reference-doc` 会继承样式和纸张等属性；分节、题注编号、正文标记和内容验收由本 Skill 的 `build` 实现。
 
+## 直接微调 Word
+
+用 `build --draft` 写出可供修改的初稿。生成成功但 DOCX 有格式错误时，命令仍返回非零退出码并保存初稿，JSON 中的 `output` 是本次生成的路径。源稿错误或 Pandoc 写入失败会终止构建。常规 `build` 仍以格式检查通过为输出条件。
+
+保留初稿并在另一个路径生成副本。每轮先运行 `check --json`，使用诊断中的 `正文段落 N` 或 `表格 N` 定位。下面的编号和文字仅演示 JSON 写法，按当前文档的诊断替换。`contains` 可确认段落或表题文字，避免对过期编号应用修订。
+
+```json
+[
+  {"paragraph": 18, "contains": "实验比较", "clear": ["spacing", "indent", "font", "size"]},
+  {"paragraph": 26, "contains": "收敛阶估计", "page_break_before": true},
+  {"paragraph": 30, "image_width_mm": 108},
+  {"table": 1, "contains": "不同步长", "restore": true}
+]
+```
+
+```sh
+python scripts/report.py patch build/draft.docx --edits build/edits.json -o build/revised.docx --json
+```
+
+段落支持 `style`（现有 Word 段落样式名或 ID）、`keep_next`、`keep_lines`、`page_break_before` 和 `image_width_mm`。`clear` 支持 `spacing`、`indent`、`alignment`、`font`、`size`、`color`。图片等比例缩放，表格 `restore` 按课程配置恢复网格宽度和表线。`patch` 核对内容并保留仍有格式诊断的副本供下一轮修订。连续调整时，使用刚复检过的副本和它的诊断编号。
+
 ## Word 渲染与交付
 
 在 Skill 目录下用 PowerShell 调用。`-UpdatedDocx` 保存更新目录后的副本，`-LayoutJson` 用于同时测量该副本在 Word 中的实际分页。为了匹配分页报告与文件版本，使用 `-LayoutJson` 时需同时提供 `-UpdatedDocx`。
 
 ```powershell
-& ./scripts/preview-word.ps1 -Document build/report.docx -Pdf build/preview.pdf -UpdatedDocx build/final.docx -LayoutJson build/layout.json
-python scripts/report.py check build/final.docx --source assets/demo/report.md --layout build/layout.json --report build/precheck.md --json
+& ./scripts/preview-word.ps1 -Document build/revised.docx -Pdf build/preview.pdf -UpdatedDocx build/final.docx -LayoutJson build/layout.json
+python scripts/report.py check build/final.docx --final --baseline build/draft.docx --source assets/demo/report.md --layout build/layout.json --report build/precheck.md --json
 ```
 
-预检采用分级诊断。`ERROR` 阻止通过，`WARN` 提示复核，例如目录尚未在 Word 更新或题注末尾有标点。`--report` 输出人工可读的 Markdown，`--json` 保留机器可读结果。结构检查涵盖用纸与分节、实际使用的样式、正文和封面、表格、题注、编号、目录域和内部链接。`--layout` 可核对 Word 分节起始页、目录书签实际页码以及题注与图表是否同页。预检设计参考了 [cugb-doctoral-thesis-format](https://github.com/keros68/cugb-doctoral-thesis-format)。
+预检采用分级诊断。`ERROR` 阻止通过，`WARN` 提示复核。`--report` 输出 Markdown，`--json` 保留机器可读结果。`--baseline` 对照正文和注释的文字、原生公式、图片、表格结构和链接。`--final` 要求保留的初稿与最终 DOCX 的新鲜分页报告。分页检查核对 Word 分节和目录页码、题注与图表是否同页，并测量表格宽度和编号公式的位置。预检设计参考了 [cugb-doctoral-thesis-format](https://github.com/keros68/cugb-doctoral-thesis-format)。
 
-检查 PDF 或 Word 的每页预览，确认字体、数学符号、长表和图注可读。没有桌面 Word 时仍可运行结构检查，并使用可用的文档渲染器做人工复核。
+有进一步排版调整时，用更新后的副本重新导出分页 JSON。初稿已经满足格式时，可直接用初稿生成交付副本。最后查看每页，检查字体回退、复杂公式、长表以及图注的可读性。没有桌面 Word 时可以完成结构和内容对照，并注明 Word 分页验收待完成。

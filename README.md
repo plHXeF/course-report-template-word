@@ -2,7 +2,7 @@
 
 ## 适配 Agent 工作流
 
-用 Markdown 写正文、用 LaTeX 写公式，生成可以在 Word 里继续编辑的 `.docx`。Agent 可以根据课程附件调整格式，生成后用检查器定位问题，再回到源稿或课程配置里修正。适用于课程论文、实验报告、大作业和课程设计。
+用 Markdown 写正文、用 LaTeX 写公式，再生成可编辑的 Word 初稿。Agent 根据检查结果，用 Python 直接微调 Word 副本，然后更新目录、渲染并复检。适用于课程论文、实验报告、大作业和课程设计。
 
 ### 一句话让 Agent 用模板生成报告
 
@@ -17,18 +17,18 @@
 ```mermaid
 flowchart TD
     accTitle: Word 课程报告的生成和验收流程
-    accDescr: Agent 参考课程要求和 Word 模板起草报告，再根据检查结果调整源稿或配置，重新构建直到通过。
+    accDescr: Agent 参考课程要求和模板生成 Word 初稿。格式有问题时，用 Python 微调 Word 副本，重新渲染和检查。
 
     inputs(["课程要求 · 材料 · 参考模板"]):::start
     draft["Agent 起草 Markdown<br/>公式采用 LaTeX"]:::process
-    build["校验源稿并套用参考样式<br/>Pandoc 生成 DOCX"]:::process
-    verify{"格式与分页<br/>复核通过？"}:::decision
-    revise["按诊断修改源稿或格式配置"]:::revision
+    build["Pandoc 套用参考样式<br/>保留 Word 初稿"]:::process
+    verify{"格式、内容保真与<br/>Word 分页通过？"}:::decision
+    revise["Agent 用 Python 微调 Word 副本"]:::revision
     deliver(["交付 DOCX 与 Markdown"]):::done
 
     inputs --> draft --> build --> verify
     verify -->|有问题| revise
-    revise -->|重新生成| build
+    revise -->|重新渲染并检查| verify
     verify -->|通过| deliver
 
     classDef start fill:#93D1B7,stroke:#2C9B9F,color:#142F32
@@ -91,11 +91,11 @@ plt.rcParams["axes.prop_cycle"] = plt.cycler(
 ```sh
 python -m pip install lxml
 cd .agents/skills/course-report-word
-python scripts/report.py build assets/demo/report.md -o ../../../build/demo.docx
-python scripts/report.py check ../../../build/demo.docx --source assets/demo/report.md --json
+python scripts/report.py build assets/demo/report.md --draft -o ../../../build/draft.docx
+python scripts/report.py check ../../../build/draft.docx --source assets/demo/report.md --json
 ```
 
-有桌面 Word 时，可用预览脚本同步更新目录，导出 PDF 和分页报告。检查器可据此核对实际页码和图表题注的位置，并输出 Markdown 预检报告。 [Word 渲染和验收](.agents/skills/course-report-word/references/format.md#word-渲染与交付)
+用 `patch` 将局部调整写到新的 Word 副本。桌面 Word 可更新目录并导出分页报告，`check --final` 再把交付版与原始初稿和实际分页对照。 [直接微调 Word](.agents/skills/course-report-word/references/format.md#直接微调-word) · [Word 渲染和验收](.agents/skills/course-report-word/references/format.md#word-渲染与交付)
 
 - [起稿文件](.agents/skills/course-report-word/assets/starter.md)
 - [Markdown 写法](.agents/skills/course-report-word/references/authoring.md)

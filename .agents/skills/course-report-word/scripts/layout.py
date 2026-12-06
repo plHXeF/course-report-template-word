@@ -124,8 +124,11 @@ def apply_table(table, profile):
         for row in rows[:-1]:
             for par in items(row, "w:tc/w:p"):
                 props = ensure(par, "pPr", first=True)
-                keep = element("keepNext")
-                props.insert(1 if find(props, "w:pStyle") is not None else 0, keep)
+                keep = find(props, "w:keepNext")
+                if keep is None:
+                    props.insert(1 if find(props, "w:pStyle") is not None else 0, element("keepNext"))
+                else:
+                    keep.set(q("val"), "1")
 
 
 def cover_details(fields, profile):

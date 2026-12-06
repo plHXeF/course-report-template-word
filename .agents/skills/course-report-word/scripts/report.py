@@ -14,8 +14,10 @@ from zipfile import BadZipFile
 from lxml.etree import XMLSyntaxError
 
 from check import audit
+from content import audit_content
 from layout import finish, make_reference
 from ooxml import Package
+from patch_docx import apply_edits
 from profile import ASSETS, load_profile
 from source import MARKDOWN, node, prepare
 from word_layout import audit_word_layout
@@ -28,9 +30,11 @@ def has_errors(issues):
 def write_report(path, result):
     status = "通过" if result["ok"] else "未通过"
     lines = ["# Word 格式预检", "", f"结构与格式检查结果：{status}。"]
+    if result.get("final"):
+        lines.append(f"交付验收结果：{status}。")
     if "word_layout" in result:
         layout = result["word_layout"]
-        lines.extend(["", f"桌面 Word 测得 {layout['pages']} 页，核对了 {len(layout['toc_entries'])} 条目录和 {len(layout['objects'])} 处图表题注。", "",
+        lines.extend(["", f"桌面 Word 测得 {layout['pages']} 页，核对了 {len(layout['toc_entries'])} 条目录、{len(layout['objects'])} 处图表题注和 {len(layout['equations'])} 个编号公式。", "",
                       "| 分节 | 物理起始页 | 显示页码起点 |", "| --- | --- | --- |"])
         for section in layout["sections"]:
             lines.append(f"| {section['section']} | {section['physical']} | {section['displayed']} |")
@@ -84,7 +88,15 @@ def reference(pandoc, profile):
     return package
 
 
-def build(pandoc, source, profile, output, custom_profile):
+def write_docx(package, output):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".report-", dir=output.parent) as directory:
+        ready = Path(directory) / "ready.docx"
+        package.write(ready)
+        ready.replace(output)
+
+
+def build(pandoc, source, profile, output, custom_profile, *, draft=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".report-", dir=output.parent) as directory:
         directory = Path(directory)
@@ -111,12 +123,32 @@ def build(pandoc, source, profile, output, custom_profile):
         package = Package(stage)
         finish(package, profile, source)
         problems = audit(package, profile, source)
-        if has_errors(problems):
-            return problems
+        if has_errors(problems) and not draft:
+            return problems, False
         ready = directory / "ready.docx"
         package.write(ready)
         ready.replace(output)
-    return problems
+    return problems, True
+
+
+def distinct_path(output, inputs):
+    for name in inputs:
+        if not name:
+            continue
+        target = Path(name)
+        if output.resolve() == target.resolve() or (output.exists() and target.exists() and output.samefile(target)):
+            raise ValueError("输出路径必须与输入文件不同")
+
+
+def final_requirements(args):
+    issues = []
+    for present, code, message in (
+        (args.baseline, "FINAL_BASELINE", "交付验收需要 --baseline 指定原始 Word 初稿"),
+        (args.layout, "FINAL_LAYOUT", "交付验收需要 --layout 指定最终 DOCX 的桌面 Word 分页报告"),
+    ):
+        if not present:
+            issues.append({"code": code, "location": "交付验收", "message": message, "severity": "ERROR"})
+    return issues
 
 
 def main():
@@ -129,10 +161,17 @@ def main():
     builder = commands.add_parser("build", parents=[shared], help="检查、生成并验证 DOCX")
     builder.add_argument("source")
     builder.add_argument("-o", "--output", required=True)
+    builder.add_argument("--draft", action="store_true", help="保存可微调的初稿，即使 DOCX 格式检查未通过")
+    patcher = commands.add_parser("patch", parents=[shared], help="将明确的 Python 格式微调应用到 DOCX 副本")
+    patcher.add_argument("document")
+    patcher.add_argument("--edits", required=True, help="JSON 微调清单")
+    patcher.add_argument("-o", "--output", required=True)
     checker = commands.add_parser("check", parents=[shared], help="检查 DOCX，可选地与源稿对照")
     checker.add_argument("document")
     checker.add_argument("--source")
     checker.add_argument("--layout", help="preview-word.ps1 为该 DOCX 导出的 Word 分页 JSON")
+    checker.add_argument("--baseline", help="与原始 DOCX 的文字、公式、图表和链接对照")
+    checker.add_argument("--final", action="store_true", help="验收交付版，要求初稿对照和最终 Word 分页报告")
     checker.add_argument("--report", help="保存方便人工复核的 Markdown 预检报告")
     linter = commands.add_parser("lint", parents=[shared], help="生成之前检查 Markdown")
     linter.add_argument("source")
@@ -143,13 +182,14 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     problems = []
     output = None
+    written = False
     layout = None
     try:
         if args.command == "check" and args.report:
             path = Path(args.report)
-            protected = (args.document, args.source, args.profile, args.layout)
-            if path.suffix.lower() != ".md" or any(existing and path.resolve() == Path(existing).resolve() for existing in protected):
-                raise ValueError("预检报告须使用不同于输入文件的 .md 路径")
+            if path.suffix.lower() != ".md":
+                raise ValueError("预检报告须使用 .md 路径")
+            distinct_path(path, (args.document, args.source, args.profile, args.layout, args.baseline))
         profile = load_profile(args.profile)
         if args.command in {"build", "lint", "reference"} or args.command == "check" and args.source:
             pandoc = pandoc_command(args.pandoc)
@@ -160,25 +200,36 @@ def main():
             source = None
         if not problems and args.command == "build":
             output = output_path(args.output)
-            problems = build(pandoc, source, profile, output, args.profile is not None)
+            problems, written = build(pandoc, source, profile, output, args.profile is not None, draft=args.draft)
+        elif args.command == "patch":
+            output = output_path(args.output)
+            distinct_path(output, (args.document, args.edits, args.profile))
+            candidate = apply_edits(Package(args.document), args.edits, profile)
+            problems = audit(candidate, profile)
+            write_docx(candidate, output)
+            written = True
         elif not problems and args.command == "check":
             package = Package(args.document)
-            problems = audit(package, profile, source)
+            problems = audit(package, profile, source, final=args.final)
+            if args.baseline:
+                distinct_path(Path(args.document), (args.baseline,))
+                problems.extend(audit_content(Package(args.baseline), package))
             if args.layout:
-                findings, layout = audit_word_layout(args.layout, args.document, package)
+                findings, layout = audit_word_layout(args.layout, args.document, package, final=args.final)
                 problems.extend(findings)
+            if args.final:
+                problems.extend(final_requirements(args))
         elif args.command == "reference":
             output = output_path(args.output)
-            output.parent.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(prefix=".report-", dir=output.parent) as directory:
-                ready = Path(directory) / "reference.docx"
-                reference(pandoc, profile).write(ready)
-                ready.replace(output)
+            write_docx(reference(pandoc, profile), output)
+            written = True
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, BadZipFile, XMLSyntaxError) as error:
         problems.append({"code": "WORKFLOW", "location": args.command, "message": str(error)})
     for problem in problems:
         problem.setdefault("severity", "ERROR")
     result = {"ok": not has_errors(problems), "phase": args.command, "issues": problems}
+    if args.command == "check" and args.final:
+        result["final"] = True
     if layout is not None:
         result["word_layout"] = layout
     if args.command == "check" and args.report and not any(problem["code"] == "WORKFLOW" for problem in problems):
@@ -187,8 +238,10 @@ def main():
         except OSError as error:
             problems.append({"code": "WORKFLOW", "location": args.report, "message": str(error), "severity": "ERROR"})
             result["ok"] = False
-    if output is not None and result["ok"]:
+    if written:
         result["output"] = str(output)
+        if args.command == "patch" or args.command == "build" and args.draft:
+            result["draft"] = True
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
@@ -196,6 +249,8 @@ def main():
             print(f"[{problem['severity']} {problem['code']}] {problem['location']} — {problem['message']}")
         if result["ok"]:
             print(f"{args.command} 通过" + (f" — {output}" if output else ""))
+        elif written:
+            print(f"已保留待修订的 DOCX — {output}")
     return int(not result["ok"])
 
 
