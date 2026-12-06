@@ -22,7 +22,7 @@ flowchart TD
     inputs(["课程要求 · 材料 · 参考模板"]):::start
     draft["Agent 起草 Markdown<br/>公式采用 LaTeX"]:::process
     build["Pandoc 套用参考样式<br/>保留 Word 初稿"]:::process
-    verify{"格式、内容保真与<br/>Word 分页通过？"}:::decision
+    verify{"格式检查通过？"}:::decision
     revise["Agent 用 Python 微调 Word 副本"]:::revision
     deliver(["交付 DOCX 与 Markdown"]):::done
 
